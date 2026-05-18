@@ -1,7 +1,11 @@
 import os
 import logging
 from django.conf import settings
+
+os.environ.setdefault('ANONYMIZED_TELEMETRY', 'False')
+
 import chromadb
+from chromadb.config import Settings
 from sentence_transformers import SentenceTransformer
 
 logger = logging.getLogger(__name__)
@@ -13,7 +17,10 @@ class RAGStore:
         self.collection_name = 'food_prices'
         
         try:
-            self.client = chromadb.PersistentClient(path=self.db_dir)
+            self.client = chromadb.PersistentClient(
+                path=self.db_dir,
+                settings=Settings(anonymized_telemetry=False),
+            )
             # Create or get collection
             self.collection = self.client.get_or_create_collection(
                 name=self.collection_name,
@@ -26,6 +33,7 @@ class RAGStore:
             logger.error(f"Failed to initialize RAG Store: {e}")
             self.client = None
             self.collection = None
+            self.embedding_model = None
 
     def get_embeddings(self, texts):
         if not self.embedding_model:

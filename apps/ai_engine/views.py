@@ -44,21 +44,38 @@ class ChatView(APIView):
         else:
             session = ChatSession.objects.create(user=request.user)
 
-        # Save user message
-        ChatMessage.objects.create(session=session, role='user', content=user_message)
+        # Prior messages for conversation memory (before current turn)
+        prior_messages = list(session.messages.order_by('created_at'))
 
         # Fetch today's meal logs for context
         today_logs = MealLog.objects.filter(user=request.user, logged_at__date=date.today())
 
         # Call LLM pipeline
         pipeline = GymFuelAIPipeline(user_id=request.user.id)
-        result   = pipeline.get_recommendation(user_message, profile, today_logs)
+        result   = pipeline.get_recommendation(
+            user_message,
+            profile,
+            today_logs,
+            session_messages=prior_messages,
+        )
 
-        # Save assistant message
+        # Save user message after pipeline (so current turn is not duplicated in memory)
+        ChatMessage.objects.create(session=session, role='user', content=user_message)
+
+        # Save assistant message with human-readable summary when structured data exists
+        if result.get('blocked'):
+            assistant_content = result.get('raw', 'Request blocked for your safety.')
+        elif result.get('success') and result.get('data'):
+            meal_name = result['data'].get('meal_name', 'Meal recommendation')
+            cost = result['data'].get('total_cost_pkr', 0)
+            assistant_content = f"Here is your meal plan: {meal_name} (approx. PKR {cost})."
+        else:
+            assistant_content = result.get('raw') or result.get('error') or 'Unable to generate a meal recommendation.'
+
         ai_message = ChatMessage.objects.create(
             session=session,
             role='assistant',
-            content=result.get('raw', ''),
+            content=assistant_content,
             ai_data=result.get('data'),
         )
 

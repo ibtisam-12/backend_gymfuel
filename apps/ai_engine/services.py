@@ -3,14 +3,20 @@ LangChain + Llama 3 (via HuggingFace Inference API) pipeline.
 Uses Pydantic models + PydanticOutputParser for strict, validated LLM output.
 Includes input guardrails to prevent users from bypassing health constraints.
 """
+import json
 import re
 import logging
-from typing import List, Optional, AsyncIterator
+from typing import List, Optional, Any
 from django.conf import settings
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError, field_validator
 from langchain.memory import ConversationBufferWindowMemory
 from langchain.output_parsers import PydanticOutputParser
-from langchain.prompts import ChatPromptTemplate, SystemMessagePromptTemplate, HumanMessagePromptTemplate
+from langchain.prompts import (
+    ChatPromptTemplate,
+    SystemMessagePromptTemplate,
+    HumanMessagePromptTemplate,
+    MessagesPlaceholder,
+)
 from langchain_openai import ChatOpenAI
 from langchain.callbacks.base import AsyncCallbackHandler
 
@@ -23,10 +29,28 @@ logger = logging.getLogger(__name__)
 # Pydantic schemas — LLM output is validated against these           #
 # ------------------------------------------------------------------ #
 
+def parse_numeric_value(value: Any, default: float = 0.0) -> float:
+    """Coerce common LLM numeric strings like '36g' or '240 kcal' into floats."""
+    if value is None or value == '':
+        return default
+    if isinstance(value, (int, float)):
+        return float(value)
+
+    match = re.search(r'-?\d+(?:\.\d+)?', str(value).replace(',', ''))
+    if match:
+        return float(match.group(0))
+    return default
+
+
 class Ingredient(BaseModel):
     item:               str   = Field(description="Ingredient name, e.g. 'Chicken breast'")
     quantity:           str   = Field(description="Amount, e.g. '150g' or '2 pieces'")
     estimated_cost_pkr: float = Field(description="Estimated cost in PKR for this ingredient")
+
+    @field_validator('estimated_cost_pkr', mode='before')
+    @classmethod
+    def coerce_estimated_cost(cls, value):
+        return parse_numeric_value(value)
 
 
 class Macros(BaseModel):
@@ -34,6 +58,11 @@ class Macros(BaseModel):
     carbs_g:   float = Field(description="Carbohydrates in grams")
     fats_g:    float = Field(description="Fats in grams")
     calories:  float = Field(description="Total calories (kcal)")
+
+    @field_validator('protein_g', 'carbs_g', 'fats_g', 'calories', mode='before')
+    @classmethod
+    def coerce_macro_number(cls, value):
+        return parse_numeric_value(value)
 
 
 class MealRecommendation(BaseModel):
@@ -44,6 +73,11 @@ class MealRecommendation(BaseModel):
     preparation_time_minutes: int              = Field(description="Prep + cook time in minutes")
     instructions:             List[str]        = Field(description="Step-by-step cooking instructions")
     notes:                    Optional[str]    = Field(default=None, description="Health tips or substitution notes")
+
+    @field_validator('total_cost_pkr', 'preparation_time_minutes', mode='before')
+    @classmethod
+    def coerce_top_level_number(cls, value):
+        return parse_numeric_value(value)
 
 
 # ------------------------------------------------------------------ #
@@ -92,6 +126,57 @@ DIETARY_VIOLATIONS = {
     'diabetes': ['sugar syrup', 'sugar', 'candy', 'mithai', 'jalebi', 'gulab jamun', 'soda', 'soft drink', 'white bread', 'maida'],
 }
 
+OFF_TOPIC_RESPONSE = (
+    'I am GymFuel AI, a meal and nutrition recommender. '
+    'I can help with meal ideas, Pakistani food options, macros, calories, budget-friendly recipes, '
+    'and safe substitutions based on your health profile. I cannot answer coding or unrelated general questions.'
+)
+
+OFF_TOPIC_PATTERNS = [
+    r'\bpython\b',
+    r'\bjavascript\b',
+    r'\bjava\b',
+    r'\bc\+\+\b',
+    r'\bhtml\b',
+    r'\bcss\b',
+    r'\bsql\b',
+    r'\bcode\b',
+    r'\bprogram\b',
+    r'\bfunction\b',
+    r'\bscript\b',
+    r'\binput strings?\b',
+    r'\bwrite\s+(me\s+)?(a\s+)?(code|program|script|function)\b',
+    r'\bsuggest\s+(me\s+)?(a\s+)?(code|program|script|function)\b',
+    r'\bmath\b',
+    r'\bmaths\b',
+    r'\bequation\b',
+    r'\balgebra\b',
+    r'\bgeometry\b',
+    r'\btrigonometry\b',
+    r'\bcalculus\b',
+    r'\bsolve\b',
+    r'\bvalue\s+of\s+x\b',
+    r'\b\d+\s*[x]\s*[\+\-\*/=]',
+    r'\bquiz\b',
+    r'\bquestion\b',
+]
+
+MEAL_DOMAIN_KEYWORDS = [
+    'meal', 'food', 'recipe', 'diet', 'breakfast', 'lunch', 'dinner', 'snack',
+    'protein', 'carb', 'fat', 'calorie', 'macro', 'nutrition', 'eat', 'drink',
+    'chicken', 'rice', 'oats', 'egg', 'lentil', 'dal', 'roti', 'vegetable',
+    'budget', 'pkr', 'bulk', 'cutting', 'maintenance', 'weight', 'tdee',
+    'hungry', 'cook', 'ingredient', 'portion', 'serving', 'cholesterol',
+    'diabetes', 'hypertension', 'allergy', 'allergen', 'vegetarian',
+]
+
+
+def is_off_topic_request(message: str) -> bool:
+    msg_lower = message.lower().strip()
+    if any(keyword in msg_lower for keyword in MEAL_DOMAIN_KEYWORDS):
+        return False
+    return any(re.search(pattern, msg_lower) for pattern in OFF_TOPIC_PATTERNS)
+
 
 def check_input_guardrails(user_message: str, profile) -> dict:
     """
@@ -100,7 +185,14 @@ def check_input_guardrails(user_message: str, profile) -> dict:
     """
     msg_lower = user_message.lower().strip()
 
-    # 1. Check for bypass attempts
+    # 1. Keep the assistant in its meal-recommendation domain
+    if is_off_topic_request(user_message):
+        return {
+            'allowed': False,
+            'reason': OFF_TOPIC_RESPONSE,
+        }
+
+    # 2. Check for bypass attempts
     for pattern in BYPASS_PATTERNS:
         if re.search(pattern, msg_lower):
             return {
@@ -110,7 +202,7 @@ def check_input_guardrails(user_message: str, profile) -> dict:
                           'that works within your profile constraints.'
             }
 
-    # 2. Check if user is explicitly requesting foods that violate their dietary preference
+    # 3. Check if user is explicitly requesting foods that violate their dietary preference
     preference = profile.dietary_preference
     if preference in DIETARY_VIOLATIONS:
         for food in DIETARY_VIOLATIONS[preference]:
@@ -122,7 +214,7 @@ def check_input_guardrails(user_message: str, profile) -> dict:
                               f'Would you like me to suggest a {preference}-friendly alternative instead?'
                 }
 
-    # 3. Check if user is requesting foods that violate their medical conditions
+    # 4. Check if user is requesting foods that violate their medical conditions
     conditions = profile.medical_conditions or []
     for condition in conditions:
         if condition in DIETARY_VIOLATIONS:
@@ -135,7 +227,7 @@ def check_input_guardrails(user_message: str, profile) -> dict:
                                   f'Would you like me to suggest a safe alternative instead?'
                     }
 
-    # 4. Check if user is requesting foods they are allergic to
+    # 5. Check if user is requesting foods they are allergic to
     allergens = profile.allergens or []
     for allergen in allergens:
         if allergen.lower() in msg_lower:
@@ -147,6 +239,91 @@ def check_input_guardrails(user_message: str, profile) -> dict:
             }
 
     return {'allowed': True}
+
+
+def extract_json_from_text(text: str) -> Optional[dict]:
+    """Parse JSON from raw LLM output, tolerating markdown fences."""
+    if not text:
+        return None
+    cleaned = text.strip()
+    fence = re.search(r'```(?:json)?\s*([\s\S]*?)\s*```', cleaned)
+    if fence:
+        cleaned = fence.group(1).strip()
+    try:
+        return json.loads(cleaned)
+    except json.JSONDecodeError:
+        start = cleaned.find('{')
+        end = cleaned.rfind('}')
+        if start >= 0 and end > start:
+            try:
+                return json.loads(cleaned[start:end + 1])
+            except json.JSONDecodeError:
+                return None
+    return None
+
+
+def is_safety_refusal(text: str) -> bool:
+    """Detect plain-text safety refusals returned by the model instead of JSON."""
+    if not text:
+        return False
+    normalized = text.lower()
+    refusal_markers = [
+        "can't help with this request",
+        "cannot help with this request",
+        "goes against your hard constraints",
+        "goes against the hard constraints",
+        "conflict with your",
+        "violates your",
+        "i cannot recommend",
+        "i can't recommend",
+    ]
+    return any(marker in normalized for marker in refusal_markers)
+
+
+def coerce_meal_payload(data: dict) -> dict:
+    """Map alternate LLM keys to MealRecommendation schema."""
+    macros_raw = data.get('macros') or {}
+    if not isinstance(macros_raw, dict):
+        macros_raw = {}
+
+    macros = {
+        'protein_g': parse_numeric_value(macros_raw.get('protein_g') or macros_raw.get('protein')),
+        'carbs_g': parse_numeric_value(macros_raw.get('carbs_g') or macros_raw.get('carbs')),
+        'fats_g': parse_numeric_value(macros_raw.get('fats_g') or macros_raw.get('fats')),
+        'calories': parse_numeric_value(macros_raw.get('calories')),
+    }
+
+    ingredients = data.get('ingredients') or []
+    normalized_ingredients = []
+    for ing in ingredients:
+        if isinstance(ing, str):
+            normalized_ingredients.append({
+                'item': ing,
+                'quantity': '',
+                'estimated_cost_pkr': 0.0,
+            })
+        elif isinstance(ing, dict):
+            normalized_ingredients.append({
+                'item': ing.get('item') or ing.get('name', 'Ingredient'),
+                'quantity': ing.get('quantity', ''),
+                'estimated_cost_pkr': parse_numeric_value(ing.get('estimated_cost_pkr') or ing.get('cost_pkr')),
+            })
+
+    instructions = data.get('instructions') or []
+    if isinstance(instructions, str):
+        instructions = [line.strip() for line in instructions.split('\n') if line.strip()]
+
+    cost = data.get('total_cost_pkr') or data.get('cost_pkr') or 0
+
+    return {
+        'meal_name': data.get('meal_name') or 'Suggested Meal',
+        'ingredients': normalized_ingredients,
+        'macros': macros,
+        'total_cost_pkr': parse_numeric_value(cost),
+        'preparation_time_minutes': int(parse_numeric_value(data.get('preparation_time_minutes'), 20)),
+        'instructions': instructions,
+        'notes': data.get('notes'),
+    }
 
 
 # ------------------------------------------------------------------ #
@@ -242,7 +419,30 @@ class GymFuelAIPipeline:
     def _remaining_calories(self, profile, logs) -> int:
         return max(0, int(profile.tdee) - sum(l.calories for l in logs))
 
-    def get_recommendation(self, user_message: str, profile, today_meal_logs) -> dict:
+    def _hydrate_memory_from_db(self, session_messages) -> None:
+        """Load recent persisted chat into LangChain memory when in-process memory is empty."""
+        if self.memory.chat_memory.messages or not session_messages:
+            return
+        for msg in session_messages[-12:]:
+            if msg.role == 'user':
+                self.memory.chat_memory.add_user_message(msg.content)
+            elif msg.role == 'assistant':
+                if msg.ai_data:
+                    self.memory.chat_memory.add_ai_message(json.dumps(msg.ai_data))
+                else:
+                    self.memory.chat_memory.add_ai_message(msg.content or '')
+
+    def _parse_llm_content(self, content: str) -> Optional[MealRecommendation]:
+        payload = extract_json_from_text(content)
+        if not payload:
+            return None
+        coerced = coerce_meal_payload(payload)
+        try:
+            return MealRecommendation(**coerced)
+        except ValidationError:
+            return self.parser.parse(content)
+
+    def get_recommendation(self, user_message: str, profile, today_meal_logs, session_messages=None) -> dict:
         # ---- INPUT GUARDRAILS (runs before LLM) ---- #
         guardrail = check_input_guardrails(user_message, profile)
         if not guardrail['allowed']:
@@ -258,9 +458,12 @@ class GymFuelAIPipeline:
         rag_store = RAGStore()
         rag_context = rag_store.query_prices(user_message)
 
+        # ---- CONVERSATION MEMORY ---- #
+        self._hydrate_memory_from_db(session_messages or [])
+        chat_history = self.memory.load_memory_variables({}).get('chat_history', [])
+
         # ---- BUILD PROMPT ---- #
         format_instructions = self.parser.get_format_instructions()
-        # Escape curly braces so ChatPromptTemplate doesn't treat JSON schema as variables
         escaped_instructions = format_instructions.replace('{', '{{').replace('}', '}}')
 
         system_prompt = build_system_prompt(
@@ -273,25 +476,47 @@ class GymFuelAIPipeline:
 
         prompt = ChatPromptTemplate.from_messages([
             SystemMessagePromptTemplate.from_template(system_prompt),
+            MessagesPlaceholder(variable_name='chat_history'),
             HumanMessagePromptTemplate.from_template('{user_message}'),
         ])
 
-        # Chain: prompt | LLM | PydanticOutputParser
-        chain = prompt | self.llm | self.parser
+        invoke_vars = {'user_message': user_message, 'chat_history': chat_history}
 
         try:
-            result: MealRecommendation = chain.invoke({'user_message': user_message})
-
-            self.memory.save_context(
-                {'input': user_message},
-                {'output': result.model_dump_json()},
-            )
-
-            return {'success': True, 'data': result.model_dump(), 'raw': result.model_dump_json(), 'error': None}
-
+            result: MealRecommendation = (prompt | self.llm | self.parser).invoke(invoke_vars)
         except Exception as exc:
-            logger.exception('LLM pipeline failed for user %s: %s', self.user_id, exc)
-            return {'success': False, 'data': None, 'raw': str(exc), 'error': str(exc)}
+            content = getattr(exc, 'llm_output', None)
+            if not content:
+                logger.warning('Structured parse failed for user %s, attempting raw JSON recovery: %s', self.user_id, exc)
+                raw_response = (prompt | self.llm).invoke(invoke_vars)
+                content = getattr(raw_response, 'content', None) or str(raw_response)
+
+            if is_safety_refusal(content):
+                return {
+                    'success': False,
+                    'data': None,
+                    'raw': content,
+                    'error': None,
+                    'blocked': True,
+                }
+
+            result = self._parse_llm_content(content)
+            if not result:
+                logger.info('Blocked non-meal or unparseable AI output for user %s.', self.user_id)
+                return {
+                    'success': False,
+                    'data': None,
+                    'raw': OFF_TOPIC_RESPONSE,
+                    'error': None,
+                    'blocked': True,
+                }
+
+        self.memory.save_context(
+            {'input': user_message},
+            {'output': result.model_dump_json()},
+        )
+
+        return {'success': True, 'data': result.model_dump(), 'raw': result.model_dump_json(), 'error': None}
 
     async def stream_recommendation(self, user_message: str, profile, today_meal_logs, callback_handler):
         """
@@ -315,16 +540,18 @@ class GymFuelAIPipeline:
             format_instructions="Return the response in structured JSON format as requested.",
         )
 
+        chat_history = self.memory.load_memory_variables({}).get('chat_history', [])
+
         prompt = ChatPromptTemplate.from_messages([
             SystemMessagePromptTemplate.from_template(system_prompt),
+            MessagesPlaceholder(variable_name='chat_history'),
             HumanMessagePromptTemplate.from_template('{user_message}'),
         ])
 
-        # Create a streaming LLM instance
         streaming_llm = ChatOpenAI(
+            model=settings.LLM_MODEL,
             openai_api_key=settings.HUGGINGFACE_API_TOKEN,
             openai_api_base=settings.HUGGINGFACE_BASE_URL,
-            model_name=settings.LLM_MODEL,
             max_tokens=settings.LLM_MAX_TOKENS,
             temperature=settings.LLM_TEMPERATURE,
             streaming=True,
@@ -335,7 +562,7 @@ class GymFuelAIPipeline:
         
         try:
             # We don't return the result here, the callback handler sends tokens to the consumer
-            await chain.ainvoke({'user_message': user_message})
+            await chain.ainvoke({'user_message': user_message, 'chat_history': chat_history})
         except Exception as exc:
             logger.error(f"Streaming failed: {exc}")
             await callback_handler.on_llm_new_token(f"\n[Error: {str(exc)}]")

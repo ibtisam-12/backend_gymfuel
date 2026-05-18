@@ -19,12 +19,7 @@ class UserProfileView(generics.RetrieveUpdateAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_object(self):
-        profile, _ = UserProfile.objects.get_or_create(
-            user=self.request.user,
-            defaults={'age': 18, 'gender': 'male', 'city': '', 'weight_kg': 70,
-                      'height_cm': 170, 'budget_pkr': 10000}
-        )
-        return profile
+        return UserProfile.objects.get(user=self.request.user)
 
 
 class CreateProfileView(generics.CreateAPIView):
@@ -48,7 +43,10 @@ class UpdatePhaseView(generics.GenericAPIView):
         if phase not in FitnessPhase.values:
             return Response({'detail': f'Invalid phase. Choices: {FitnessPhase.values}'}, status=status.HTTP_400_BAD_REQUEST)
 
-        profile = request.user.profile
+        try:
+            profile = UserProfile.objects.get(user=request.user)
+        except UserProfile.DoesNotExist:
+            return Response({'detail': 'Profile not found. Complete onboarding first.'}, status=status.HTTP_404_NOT_FOUND)
 
         # Close previous phase history entry
         PhaseHistory.objects.filter(user=request.user, ended_at__isnull=True).update(ended_at=timezone.now())

@@ -15,7 +15,9 @@ class UserProfileSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         validated_data['user'] = self.context['request'].user
-        return super().create(validated_data)
+        profile = super().create(validated_data)
+        PhaseHistory.objects.create(user=profile.user, phase=profile.fitness_phase)
+        return profile
 
 
 class PhaseHistorySerializer(serializers.ModelSerializer):
