@@ -1,0 +1,60 @@
+# --- Secrets (never commit) ---
+.env
+.env.local
+.env.*.local
+!.env.example
+
+firebase_credentials.json
+firebase_credentials..json
+*-firebase*.json
+*credentials*.json
+
+# --- Python virtual environments ---
+venv/
+/venv/
+env/
+.venv/
+ENV/
+
+# --- Python bytecode & caches ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+
+# --- Django ---
+*.log
+local_settings.py
+db.sqlite3
+db.sqlite3-journal
+media/
+staticfiles/
+
+# --- AI / local data ---
+chroma_db/
+
+# --- Celery ---
+celerybeat-schedule
+celerybeat.pid
+
+# --- OS & editors ---
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
