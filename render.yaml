@@ -1,0 +1,77 @@
+services:
+  # 1. Django Web ASGI Application (Daphne)
+  - type: web
+    name: gymfuel-backend
+    runtime: python
+    buildCommand: bash build.sh
+    # Daphne is the official ASGI server for Channels, handling HTTP + WebSockets natively
+    startCommand: daphne -b 0.0.0.0 -p $PORT gymfuel.asgi:application
+    # Run migrations automatically on every successful release before the server starts
+    releaseCommand: python manage.py migrate --no-input
+    envVars:
+      - key: DJANGO_SETTINGS_MODULE
+        value: gymfuel.settings.production
+      - key: SECRET_KEY
+        generateValue: true # Render will generate a cryptographically secure random key
+      - key: ALLOWED_HOSTS
+        value: .onrender.com,localhost,127.0.0.1
+      - key: CORS_ALLOW_ALL
+        value: 'True'
+      - key: DATABASE_URL
+        fromDatabase:
+          name: gymfuel-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: gymfuel-redis
+          type: redis
+          property: connectionString
+      - key: HUGGINGFACE_API_TOKEN
+        sync: false # User must enter their HF Token in the Render dashboard
+      - key: FIREBASE_CREDENTIALS_JSON
+        sync: false # User must paste their firebase_credentials.json contents here
+
+  # 2. Celery Worker Service for Background Jobs
+  - type: worker
+    name: gymfuel-celery-worker
+    runtime: python
+    buildCommand: bash build.sh
+    startCommand: celery -A gymfuel worker --loglevel=info
+    envVars:
+      - key: DJANGO_SETTINGS_MODULE
+        value: gymfuel.settings.production
+      - key: SECRET_KEY
+        fromService:
+          name: gymfuel-backend
+          type: web
+          property: envVar:SECRET_KEY
+      - key: DATABASE_URL
+        fromDatabase:
+          name: gymfuel-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: gymfuel-redis
+          type: redis
+          property: connectionString
+      - key: HUGGINGFACE_API_TOKEN
+        fromService:
+          name: gymfuel-backend
+          type: web
+          property: envVar:HUGGINGFACE_API_TOKEN
+      - key: FIREBASE_CREDENTIALS_JSON
+        fromService:
+          name: gymfuel-backend
+          type: web
+          property: envVar:FIREBASE_CREDENTIALS_JSON
+
+  # 3. Redis Instance (shared by Daphne Channels & Celery)
+  - type: redis
+    name: gymfuel-redis
+    ipAllowList: [] # Strict security: only allow internal service connections
+
+databases:
+  # 4. PostgreSQL Database
+  - name: gymfuel-db
+    databaseName: gymfuel
+    user: gymfuel_user

@@ -34,6 +34,9 @@ firebase-admin==6.5.0
 python-decouple==3.8
 Pillow==10.3.0
 django-filter==24.2
+dj-database-url==2.1.0
+whitenoise==6.6.0
 
 # Dev
 django-extensions==3.2.3
+

@@ -9,14 +9,30 @@ logger = logging.getLogger(__name__)
 # Initialize Firebase once
 _firebase_initialized = False
 
+import json
+
 def _init_firebase():
     """
     Initialize Firebase Admin SDK with service account credentials.
-    This is called automatically when sending notifications.
+    Supports raw JSON configuration from environment variables or file path fallback.
     """
     global _firebase_initialized
     if not _firebase_initialized:
         try:
+            # 1. Attempt initialization using environment variable JSON (for cloud deploy)
+            firebase_creds_json = os.environ.get('FIREBASE_CREDENTIALS_JSON')
+            if firebase_creds_json:
+                try:
+                    cred_dict = json.loads(firebase_creds_json)
+                    cred = credentials.Certificate(cred_dict)
+                    firebase_admin.initialize_app(cred)
+                    _firebase_initialized = True
+                    logger.info('Firebase Admin SDK initialized successfully from environment variable JSON')
+                    return
+                except Exception as e:
+                    logger.error(f'Firebase environment JSON parsing failed: {e}. Falling back to file.')
+
+            # 2. Fall back to standard credentials file path
             creds_path = settings.FIREBASE_CREDENTIALS_PATH
             
             # Handle relative paths
@@ -30,7 +46,7 @@ def _init_firebase():
             cred = credentials.Certificate(creds_path)
             firebase_admin.initialize_app(cred)
             _firebase_initialized = True
-            logger.info('Firebase Admin SDK initialized successfully')
+            logger.info('Firebase Admin SDK initialized successfully from credentials file')
         except Exception as e:
             logger.error(f'Firebase initialization failed: {e}')
             raise
