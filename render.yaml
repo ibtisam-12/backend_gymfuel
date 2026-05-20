@@ -6,8 +6,8 @@ services:
     buildCommand: bash build.sh
     # Daphne is the official ASGI server for Channels, handling HTTP + WebSockets natively
     startCommand: daphne -b 0.0.0.0 -p $PORT gymfuel.asgi:application
-    # Run migrations automatically on every successful release before the server starts
-    releaseCommand: python manage.py migrate --no-input
+    # Run migrations after each build and before the server starts
+    preDeployCommand: python manage.py migrate --no-input
     envVars:
       - key: DJANGO_SETTINGS_MODULE
         value: gymfuel.settings.production

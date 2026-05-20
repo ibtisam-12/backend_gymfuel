@@ -33,20 +33,34 @@ class UserSerializer(serializers.ModelSerializer):
 
 class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
     """Accept `email` (or legacy `username` key) in login body."""
+    
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # SimpleJWT uses 'username' field by default, replace it with 'email'
+        self.fields['email'] = serializers.EmailField()
+        # Remove the default 'username' field if it exists
+        if 'username' in self.fields:
+            del self.fields['username']
 
     def validate(self, attrs):
-        username_field = User.USERNAME_FIELD
-        if username_field not in attrs:
-            legacy_username = attrs.pop('username', None)
-            if legacy_username:
-                attrs[username_field] = legacy_username
-        if username_field not in attrs:
-            raise serializers.ValidationError({username_field: 'This field is required.'})
+        # Handle legacy 'username' key if present (for backward compatibility)
+        if 'username' in attrs and 'email' not in attrs:
+            attrs['email'] = attrs.pop('username')
+        
+        # SimpleJWT's parent class expects the USERNAME_FIELD to be present
+        # Since our User model has USERNAME_FIELD = 'email', we need to ensure it's there
+        if 'email' not in attrs:
+            raise serializers.ValidationError({'email': 'This field is required.'})
+        
+        # Call parent validation
         data = super().validate(attrs)
+        
+        # Check email verification status
         if not self.user.is_email_verified:
             raise serializers.ValidationError({
                 'email': 'Please verify your email with the OTP sent to your inbox before signing in.'
             })
+        
         return data
 
 

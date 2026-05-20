@@ -93,9 +93,9 @@ class DashboardSummaryView(generics.GenericAPIView):
         water_total = water_logs.aggregate(total=Sum('amount_ml'))['total'] or 0
         water_goal = max(2000, int(profile.weight_kg * 35)) if profile.weight_kg else 2000
 
-        # 3. Step Data
-        step_log = StepLog.objects.filter(user=user, date=today).first()
-        steps_total = step_log.step_count if step_log else 0
+        # 3. Step Data (sum all sources: sensor + manual)
+        step_logs = StepLog.objects.filter(user=user, date=today)
+        steps_total = sum(log.step_count for log in step_logs)
 
         # 4. Meal/Calorie Data
         meal_logs = MealLog.objects.filter(user=user, logged_at__date=today)
