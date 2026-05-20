@@ -44,7 +44,7 @@ services:
         fromService:
           name: gymfuel-backend
           type: web
-          property: envVar:SECRET_KEY
+          envVarKey: SECRET_KEY
       - key: DATABASE_URL
         fromDatabase:
           name: gymfuel-db
@@ -58,12 +58,12 @@ services:
         fromService:
           name: gymfuel-backend
           type: web
-          property: envVar:HUGGINGFACE_API_TOKEN
+          envVarKey: HUGGINGFACE_API_TOKEN
       - key: FIREBASE_CREDENTIALS_JSON
         fromService:
           name: gymfuel-backend
           type: web
-          property: envVar:FIREBASE_CREDENTIALS_JSON
+          envVarKey: FIREBASE_CREDENTIALS_JSON
 
   # 3. Redis Instance (shared by Daphne Channels & Celery)
   - type: redis
