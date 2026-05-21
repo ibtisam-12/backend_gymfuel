@@ -1,5 +1,6 @@
 from .base import *
 import dj_database_url
+from urllib.parse import urlparse
 
 DEBUG = False
 
@@ -17,10 +18,14 @@ CSRF_COOKIE_SECURE = True
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 # Host Security & Render Domains
-if config('RENDER_EXTERNAL_HOSTNAME', default=''):
-    ALLOWED_HOSTS.append(config('RENDER_EXTERNAL_HOSTNAME'))
-if '.onrender.com' not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append('.onrender.com')
+render_hosts = [
+    config('RENDER_EXTERNAL_HOSTNAME', default=''),
+    urlparse(config('RENDER_EXTERNAL_URL', default='')).netloc,
+    '.onrender.com',
+]
+for host in render_hosts:
+    if host and host not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(host)
 
 # Database Configuration (Postgres on Render)
 if config('DATABASE_URL', default=''):
@@ -32,4 +37,3 @@ if config('DATABASE_URL', default=''):
 
 # Static Files Serving (WhiteNoise Compression & Caching)
 STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
-
