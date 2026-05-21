@@ -1,4 +1,5 @@
 import secrets
+import logging
 
 from rest_framework import generics, status
 from rest_framework.response import Response
@@ -20,6 +21,8 @@ from .serializers import (
     VerifyEmailOTPSerializer,
     PasswordResetConfirmSerializer,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class EmailTokenObtainPairView(TokenObtainPairView):
@@ -105,7 +108,10 @@ class RegisterView(generics.CreateAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
-        create_and_send_otp(user, EmailOTP.Purpose.EMAIL_VERIFICATION)
+        try:
+            create_and_send_otp(user, EmailOTP.Purpose.EMAIL_VERIFICATION)
+        except Exception:
+            logger.exception('Failed to send email verification OTP to %s', user.email)
 
         return Response({
             'detail': 'Account created. Please verify your email with the OTP sent to your inbox.',

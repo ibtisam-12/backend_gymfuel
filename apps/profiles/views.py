@@ -2,6 +2,7 @@ from datetime import date
 from rest_framework import generics, status
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.exceptions import NotFound
 from django.utils import timezone
 
 from django.db.models import Sum
@@ -19,7 +20,10 @@ class UserProfileView(generics.RetrieveUpdateAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_object(self):
-        return UserProfile.objects.get(user=self.request.user)
+        try:
+            return UserProfile.objects.get(user=self.request.user)
+        except UserProfile.DoesNotExist:
+            raise NotFound('Profile not created yet.')
 
 
 class CreateProfileView(generics.CreateAPIView):

@@ -7,7 +7,7 @@ import requests
 import random
 from datetime import date
 
-BASE_URL = 'http://127.0.0.1:8000/api/v1'
+BASE_URL = 'https://backend-gymfuel-2.onrender.com/api/v1'
 PASS_COUNT = 0
 FAIL_COUNT = 0
 

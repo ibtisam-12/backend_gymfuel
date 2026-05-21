@@ -1,4 +1,5 @@
 from datetime import date
+import logging
 
 from rest_framework import generics, status
 from rest_framework.response import Response
@@ -8,6 +9,8 @@ from rest_framework.views import APIView
 from .models import ChatSession, ChatMessage
 from .serializers import ChatSessionSerializer, ChatInputSerializer, ChatMessageSerializer
 from apps.meals.models import MealLog
+
+logger = logging.getLogger(__name__)
 
 
 class ChatView(APIView):
@@ -114,8 +117,12 @@ class ClearMemoryView(APIView):
         try:
             from .services import GymFuelAIPipeline
             GymFuelAIPipeline._memory_store.pop(request.user.id, None)
-        except Exception:
+            return Response({'detail': 'Conversation memory cleared.'}, status=status.HTTP_200_OK)
+        except Exception as e:
             # Clearing memory should never fail the API if the optional AI stack
             # cannot initialize on a small/free deployment.
-            pass
-        return Response({'detail': 'Conversation memory cleared.'})
+            logger.warning(f'Memory clear failed for user {request.user.id}: {str(e)}')
+            return Response(
+                {'detail': 'Conversation memory cleared (AI stack unavailable).'},
+                status=status.HTTP_200_OK
+            )
