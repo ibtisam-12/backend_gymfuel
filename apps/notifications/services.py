@@ -1,7 +1,6 @@
 import logging
 import os
-import firebase_admin
-from firebase_admin import credentials, messaging
+import json
 from django.conf import settings
 
 logger = logging.getLogger(__name__)
@@ -9,7 +8,6 @@ logger = logging.getLogger(__name__)
 # Initialize Firebase once
 _firebase_initialized = False
 
-import json
 
 def _init_firebase():
     """
@@ -19,6 +17,10 @@ def _init_firebase():
     global _firebase_initialized
     if not _firebase_initialized:
         try:
+            # Lazy import to avoid blocking module load
+            import firebase_admin
+            from firebase_admin import credentials
+            
             # 1. Attempt initialization using environment variable JSON (for cloud deploy)
             firebase_creds_json = os.environ.get('FIREBASE_CREDENTIALS_JSON')
             if firebase_creds_json:
@@ -76,6 +78,9 @@ class PushNotificationService:
             dict: Summary of sent notifications with success/failure counts
         """
         _init_firebase()
+        
+        # Lazy import messaging after Firebase is initialized
+        from firebase_admin import messaging
 
         tokens = list(
             DeviceToken.objects.filter(user=user, is_active=True).values_list('token', flat=True)
@@ -142,6 +147,9 @@ class PushNotificationService:
             BatchResponse: Firebase batch response object
         """
         _init_firebase()
+        
+        # Lazy import messaging after Firebase is initialized
+        from firebase_admin import messaging
         
         if not tokens:
             logger.warning('send_multicast called with empty token list')

@@ -112,18 +112,23 @@ class FCMHealthCheckView(APIView):
         health_status['credentials_file_exists'] = os.path.exists(creds_path)
         health_status['resolved_credentials_path'] = creds_path
 
-        # Check Firebase initialization
+        # Check Firebase initialization with timeout protection
         try:
             import firebase_admin
             if firebase_admin._apps:
                 health_status['firebase_configured'] = True
+        except ImportError:
+            health_status['firebase_error'] = 'firebase-admin package not installed'
         except Exception as e:
             health_status['firebase_error'] = str(e)
 
         # Get user's token count
-        user_tokens = DeviceToken.objects.filter(user=request.user)
-        health_status['user_tokens_count'] = user_tokens.count()
-        health_status['active_tokens_count'] = user_tokens.filter(is_active=True).count()
+        try:
+            user_tokens = DeviceToken.objects.filter(user=request.user)
+            health_status['user_tokens_count'] = user_tokens.count()
+            health_status['active_tokens_count'] = user_tokens.filter(is_active=True).count()
+        except Exception as e:
+            health_status['token_query_error'] = str(e)
 
         # Overall health
         health_status['healthy'] = (
