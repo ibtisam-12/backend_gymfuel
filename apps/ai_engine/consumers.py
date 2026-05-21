@@ -2,22 +2,10 @@ import json
 import logging
 from datetime import date
 from channels.generic.websocket import AsyncWebsocketConsumer
-from langchain.callbacks.base import AsyncCallbackHandler
-from .services import GymFuelAIPipeline
 from apps.profiles.models import UserProfile
 from apps.meals.models import MealLog
 
 logger = logging.getLogger(__name__)
-
-class AIStreamingCallbackHandler(AsyncCallbackHandler):
-    def __init__(self, consumer):
-        self.consumer = consumer
-
-    async def on_llm_new_token(self, token: str, **kwargs) -> None:
-        await self.consumer.send(text_data=json.dumps({
-            'type': 'token',
-            'token': token
-        }))
 
 class ChatConsumer(AsyncWebsocketConsumer):
     async def connect(self):
@@ -39,6 +27,18 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
         # 1. Get profile and logs (Async compatible)
         from asgiref.sync import sync_to_async
+        from langchain.callbacks.base import AsyncCallbackHandler
+        from .services import GymFuelAIPipeline
+
+        class AIStreamingCallbackHandler(AsyncCallbackHandler):
+            def __init__(self, consumer):
+                self.consumer = consumer
+
+            async def on_llm_new_token(self, token: str, **kwargs) -> None:
+                await self.consumer.send(text_data=json.dumps({
+                    'type': 'token',
+                    'token': token
+                }))
         
         try:
             profile = await sync_to_async(UserProfile.objects.get)(user=self.user)

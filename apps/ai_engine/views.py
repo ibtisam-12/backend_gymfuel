@@ -7,7 +7,6 @@ from rest_framework.views import APIView
 
 from .models import ChatSession, ChatMessage
 from .serializers import ChatSessionSerializer, ChatInputSerializer, ChatMessageSerializer
-from .services import GymFuelAIPipeline
 from apps.meals.models import MealLog
 
 
@@ -51,6 +50,7 @@ class ChatView(APIView):
         today_logs = MealLog.objects.filter(user=request.user, logged_at__date=date.today())
 
         # Call LLM pipeline
+        from .services import GymFuelAIPipeline
         pipeline = GymFuelAIPipeline(user_id=request.user.id)
         result   = pipeline.get_recommendation(
             user_message,
@@ -111,6 +111,7 @@ class ClearMemoryView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        from .services import GymFuelAIPipeline
         pipeline = GymFuelAIPipeline(user_id=request.user.id)
         pipeline.clear_memory()
         return Response({'detail': 'Conversation memory cleared.'})
