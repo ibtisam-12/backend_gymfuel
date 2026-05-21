@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth import get_user_model
+from django.conf import settings
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 User = get_user_model()
@@ -56,7 +57,7 @@ class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
         data = super().validate(attrs)
         
         # Check email verification status
-        if not self.user.is_email_verified:
+        if settings.EMAIL_VERIFICATION_REQUIRED and not self.user.is_email_verified:
             raise serializers.ValidationError({
                 'email': 'Please verify your email with the OTP sent to your inbox before signing in.'
             })
