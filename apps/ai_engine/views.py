@@ -111,7 +111,11 @@ class ClearMemoryView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        from .services import GymFuelAIPipeline
-        pipeline = GymFuelAIPipeline(user_id=request.user.id)
-        pipeline.clear_memory()
+        try:
+            from .services import GymFuelAIPipeline
+            GymFuelAIPipeline._memory_store.pop(request.user.id, None)
+        except Exception:
+            # Clearing memory should never fail the API if the optional AI stack
+            # cannot initialize on a small/free deployment.
+            pass
         return Response({'detail': 'Conversation memory cleared.'})
