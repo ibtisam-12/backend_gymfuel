@@ -1,13 +1,12 @@
 import logging
+import os
 from rest_framework import serializers, generics, status
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
-from django.conf import settings
-import os
 
 from .models import DeviceToken
-from .services import PushNotificationService
+from .services import PushNotificationService, get_firebase_configuration_status
 
 logger = logging.getLogger(__name__)
 
@@ -96,31 +95,11 @@ class FCMHealthCheckView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        health_status = {
-            'firebase_configured': False,
-            'credentials_file_exists': False,
-            'credentials_path': settings.FIREBASE_CREDENTIALS_PATH,
+        health_status = get_firebase_configuration_status()
+        health_status.update({
             'user_tokens_count': 0,
             'active_tokens_count': 0,
-        }
-
-        # Check if credentials file exists
-        creds_path = settings.FIREBASE_CREDENTIALS_PATH
-        if not os.path.isabs(creds_path):
-            creds_path = os.path.join(settings.BASE_DIR, creds_path)
-        
-        health_status['credentials_file_exists'] = os.path.exists(creds_path)
-        health_status['resolved_credentials_path'] = creds_path
-
-        # Check Firebase initialization with timeout protection
-        try:
-            import firebase_admin
-            if firebase_admin._apps:
-                health_status['firebase_configured'] = True
-        except ImportError:
-            health_status['firebase_error'] = 'firebase-admin package not installed'
-        except Exception as e:
-            health_status['firebase_error'] = str(e)
+        })
 
         # Get user's token count
         try:
@@ -131,10 +110,7 @@ class FCMHealthCheckView(APIView):
             health_status['token_query_error'] = str(e)
 
         # Overall health
-        health_status['healthy'] = (
-            health_status['firebase_configured'] and 
-            health_status['credentials_file_exists']
-        )
+        health_status['healthy'] = health_status['firebase_configured']
 
         return Response({
             'success': True,

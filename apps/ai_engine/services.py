@@ -1,5 +1,5 @@
 """
-LangChain + Llama 3 (via HuggingFace Inference API) pipeline.
+LangChain + Claude Haiku (Anthropic API) pipeline.
 Uses Pydantic models + PydanticOutputParser for strict, validated LLM output.
 Includes input guardrails to prevent users from bypassing health constraints.
 """
@@ -17,9 +17,10 @@ from langchain.prompts import (
     HumanMessagePromptTemplate,
     MessagesPlaceholder,
 )
-from langchain_openai import ChatOpenAI
+from langchain_anthropic import ChatAnthropic
 from langchain.callbacks.base import AsyncCallbackHandler
 
+from apps.ai_engine.memory_store import AI_MEMORY_STORE
 from apps.ai_engine.rag_store import RAGStore
 
 logger = logging.getLogger(__name__)
@@ -386,7 +387,7 @@ class GymFuelAIPipeline:
     - ConversationBufferWindowMemory (last 6 turns)
     - PydanticOutputParser -> validates LLM output against MealRecommendation schema
     """
-    _memory_store: dict = {}
+    _memory_store: dict = AI_MEMORY_STORE
 
     def __init__(self, user_id: int):
         self.user_id = user_id
@@ -399,10 +400,9 @@ class GymFuelAIPipeline:
         # Pydantic parser auto-generates format instructions from the schema
         self.parser = PydanticOutputParser(pydantic_object=MealRecommendation)
 
-        self.llm = ChatOpenAI(
+        self.llm = ChatAnthropic(
             model=settings.LLM_MODEL,
-            openai_api_key=settings.HUGGINGFACE_API_TOKEN,
-            openai_api_base=settings.HUGGINGFACE_BASE_URL,
+            anthropic_api_key=settings.ANTHROPIC_API_KEY,
             max_tokens=settings.LLM_MAX_TOKENS,
             temperature=settings.LLM_TEMPERATURE,
         )
@@ -548,10 +548,9 @@ class GymFuelAIPipeline:
             HumanMessagePromptTemplate.from_template('{user_message}'),
         ])
 
-        streaming_llm = ChatOpenAI(
+        streaming_llm = ChatAnthropic(
             model=settings.LLM_MODEL,
-            openai_api_key=settings.HUGGINGFACE_API_TOKEN,
-            openai_api_base=settings.HUGGINGFACE_BASE_URL,
+            anthropic_api_key=settings.ANTHROPIC_API_KEY,
             max_tokens=settings.LLM_MAX_TOKENS,
             temperature=settings.LLM_TEMPERATURE,
             streaming=True,

@@ -54,6 +54,43 @@ def _init_firebase():
             raise
 
 
+def get_firebase_configuration_status():
+    """
+    Return fast Firebase configuration status for health checks.
+
+    This intentionally avoids importing or initializing Firebase Admin so the
+    health endpoint cannot block on optional SDK startup work.
+    """
+    firebase_creds_json = os.environ.get('FIREBASE_CREDENTIALS_JSON', '')
+    env_json_present = bool(firebase_creds_json.strip())
+    env_json_valid = False
+    env_json_error = None
+
+    if env_json_present:
+        try:
+            json.loads(firebase_creds_json)
+            env_json_valid = True
+        except Exception as exc:
+            env_json_error = str(exc)
+
+    creds_path = settings.FIREBASE_CREDENTIALS_PATH
+    if not os.path.isabs(creds_path):
+        creds_path = os.path.join(settings.BASE_DIR, creds_path)
+
+    file_exists = os.path.exists(creds_path)
+
+    return {
+        'firebase_initialized': _firebase_initialized,
+        'firebase_configured': env_json_valid or file_exists,
+        'credentials_file_exists': file_exists,
+        'credentials_path': settings.FIREBASE_CREDENTIALS_PATH,
+        'resolved_credentials_path': creds_path,
+        'credentials_env_present': env_json_present,
+        'credentials_env_valid': env_json_valid,
+        'credentials_env_error': env_json_error,
+    }
+
+
 class PushNotificationService:
     """
     Service for sending push notifications via Firebase Cloud Messaging (FCM).

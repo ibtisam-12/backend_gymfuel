@@ -19,8 +19,8 @@ daphne==4.1.2
 # AI / LangChain
 langchain==0.2.6
 langchain-community==0.2.6
-langchain-openai==0.1.13
-openai==1.35.7
+langchain-anthropic==0.1.23
+anthropic>=0.30.0,<1
 huggingface-hub==0.23.4
 sentence-transformers==3.0.1
 

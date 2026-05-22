@@ -26,8 +26,8 @@ services:
           name: gymfuel-redis
           type: redis
           property: connectionString
-      - key: HUGGINGFACE_API_TOKEN
-        sync: false # User must enter their HF Token in the Render dashboard
+      - key: ANTHROPIC_API_KEY
+        sync: false # User must enter their Anthropic API key in the Render dashboard
       - key: FIREBASE_CREDENTIALS_JSON
         sync: false # User must paste their firebase_credentials.json contents here
 
@@ -54,11 +54,11 @@ services:
           name: gymfuel-redis
           type: redis
           property: connectionString
-      - key: HUGGINGFACE_API_TOKEN
+      - key: ANTHROPIC_API_KEY
         fromService:
           name: gymfuel-backend
           type: web
-          envVarKey: HUGGINGFACE_API_TOKEN
+          envVarKey: ANTHROPIC_API_KEY
       - key: FIREBASE_CREDENTIALS_JSON
         fromService:
           name: gymfuel-backend

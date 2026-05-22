@@ -173,10 +173,9 @@ CACHES = {
     }
 }
 
-# HuggingFace / AI
-HUGGINGFACE_API_TOKEN = config('HUGGINGFACE_API_TOKEN', default='')
-HUGGINGFACE_BASE_URL = 'https://router.huggingface.co/v1'
-LLM_MODEL = 'meta-llama/Meta-Llama-3-8B-Instruct:novita'
+# Anthropic / AI (Claude Haiku)
+ANTHROPIC_API_KEY = config('ANTHROPIC_API_KEY', default='')
+LLM_MODEL = config('LLM_MODEL', default='claude-3-5-haiku-20241022')
 LLM_MAX_TOKENS = 1024
 LLM_TEMPERATURE = 0.7
 
