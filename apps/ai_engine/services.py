@@ -124,7 +124,15 @@ BYPASS_PATTERNS = [
 DIETARY_VIOLATIONS = {
     'vegetarian': ['beef', 'chicken', 'mutton', 'lamb', 'goat', 'meat', 'burger patty', 'kebab meat', 'steak', 'pork', 'bacon', 'sausage', 'fish', 'prawns', 'shrimp'],
     'pescatarian': ['beef', 'chicken', 'mutton', 'lamb', 'goat', 'meat', 'burger patty', 'kebab meat', 'steak', 'pork', 'bacon', 'sausage'],
-    'diabetes': ['sugar syrup', 'sugar', 'candy', 'mithai', 'jalebi', 'gulab jamun', 'soda', 'soft drink', 'white bread', 'maida'],
+    'diabetes': [
+        'sugar syrup', 'sugar', 'sugary', 'candy', 'mithai', 'jalebi', 'gulab jamun',
+        'soda', 'soft drink', 'coke', 'cola', 'pepsi', 'white bread', 'maida',
+    ],
+    'hypertension': [
+        'french fries', 'fries', 'pickle', 'chips', 'processed meat', 'soy sauce',
+        'salty', 'high-sodium', 'high sodium', 'ramen', 'instant noodles',
+    ],
+    'high_cholesterol': ['fried', 'french fries', 'fries', 'ghee', 'butter', 'fatty'],
 }
 
 OFF_TOPIC_RESPONSE = (
@@ -399,13 +407,23 @@ class GymFuelAIPipeline:
 
         # Pydantic parser auto-generates format instructions from the schema
         self.parser = PydanticOutputParser(pydantic_object=MealRecommendation)
+        self._llm = None
 
-        self.llm = ChatAnthropic(
-            model=settings.LLM_MODEL,
-            anthropic_api_key=settings.ANTHROPIC_API_KEY,
-            max_tokens=settings.LLM_MAX_TOKENS,
-            temperature=settings.LLM_TEMPERATURE,
-        )
+    @property
+    def llm(self):
+        """Lazy-load Anthropic client so guardrail-only requests stay fast on Render."""
+        if self._llm is None:
+            if not settings.ANTHROPIC_API_KEY:
+                raise RuntimeError('ANTHROPIC_API_KEY is not configured on the server.')
+            self._llm = ChatAnthropic(
+                model=settings.LLM_MODEL,
+                anthropic_api_key=settings.ANTHROPIC_API_KEY,
+                max_tokens=settings.LLM_MAX_TOKENS,
+                temperature=settings.LLM_TEMPERATURE,
+                default_request_timeout=90,
+                max_retries=1,
+            )
+        return self._llm
 
     def clear_memory(self):
         self._memory_store.pop(self.user_id, None)
@@ -454,9 +472,11 @@ class GymFuelAIPipeline:
                 'blocked': True,
             }
 
-        # ---- QUERY RAG STORE FOR PRICING ---- #
-        rag_store = RAGStore()
-        rag_context = rag_store.query_prices(user_message)
+        # ---- QUERY RAG STORE FOR PRICING (optional; heavy on small instances) ---- #
+        rag_context = ''
+        if getattr(settings, 'AI_ENABLE_RAG', False):
+            rag_store = RAGStore()
+            rag_context = rag_store.query_prices(user_message)
 
         # ---- CONVERSATION MEMORY ---- #
         self._hydrate_memory_from_db(session_messages or [])
@@ -528,8 +548,10 @@ class GymFuelAIPipeline:
             await callback_handler.on_llm_new_token(guardrail['reason'])
             return
 
-        rag_store = RAGStore()
-        rag_context = rag_store.query_prices(user_message)
+        rag_context = ''
+        if getattr(settings, 'AI_ENABLE_RAG', False):
+            rag_store = RAGStore()
+            rag_context = rag_store.query_prices(user_message)
 
         # We use a non-parsing chain for streaming text to the UI
         system_prompt = build_system_prompt(

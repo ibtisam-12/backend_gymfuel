@@ -12,6 +12,12 @@ logger = logging.getLogger(__name__)
 
 class RAGStore:
     def __init__(self):
+        if not getattr(settings, 'AI_ENABLE_RAG', False):
+            self.client = None
+            self.collection = None
+            self.embedding_model = None
+            return
+
         # We store the chroma db locally in the project root
         self.db_dir = os.path.join(settings.BASE_DIR, 'chroma_db')
         self.collection_name = 'food_prices'
