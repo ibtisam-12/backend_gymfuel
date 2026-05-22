@@ -219,7 +219,7 @@ class ApiTester:
                 json={"message": "Suggest me a high-protein lunch under PKR 400"},
             )
         else:
-            print("[SKIP] POST   /ai/chat/                                  use --include-ai")
+            print("[SKIP] POST   /ai/chat/                                  use --skip-ai")
 
     def notification_tests(self, include_send):
         token = f"fcm_smoke_test_{date.today().isoformat()}"
@@ -258,7 +258,8 @@ def main():
     parser.add_argument("--email", default=DEFAULT_EMAIL)
     parser.add_argument("--password", default=DEFAULT_PASSWORD)
     parser.add_argument("--timeout", type=int, default=120)
-    parser.add_argument("--include-ai", action="store_true")
+    parser.add_argument("--include-ai", action="store_true", help="Include AI endpoint tests.")
+    parser.add_argument("--skip-ai", action="store_true", help="Skip AI endpoint tests.")
     parser.add_argument("--include-notification-send", action="store_true")
     args = parser.parse_args()
 
@@ -289,7 +290,10 @@ def main():
     print("\n--- Steps ---")
     tester.step_tests()
     print("\n--- AI ---")
-    tester.ai_tests(args.include_ai)
+    include_ai = True
+    if args.skip_ai:
+        include_ai = False
+    tester.ai_tests(include_ai)
     print("\n--- Notifications ---")
     tester.notification_tests(args.include_notification_send)
     print("\n--- Logout ---")

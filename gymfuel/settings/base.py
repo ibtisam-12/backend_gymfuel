@@ -175,11 +175,9 @@ CACHES = {
 
 # Anthropic / AI (Claude Haiku)
 ANTHROPIC_API_KEY = config('ANTHROPIC_API_KEY', default='')
-LLM_MODEL = config('LLM_MODEL', default='claude-3-5-haiku-20241022')
+LLM_MODEL = config('LLM_MODEL', default='claude-haiku-4-5')
 LLM_MAX_TOKENS = 1024
 LLM_TEMPERATURE = 0.7
-# RAG loads sentence-transformers (~400MB RAM). Keep off on Render free tier unless seeded at build.
-AI_ENABLE_RAG = config('AI_ENABLE_RAG', default=False, cast=bool)
 
 # Firebase
 FIREBASE_CREDENTIALS_PATH = config('FIREBASE_CREDENTIALS_PATH', default='firebase_credentials.json')

@@ -27,9 +27,7 @@ services:
           type: redis
           property: connectionString
       - key: ANTHROPIC_API_KEY
-        sync: false # Required for AI chat — add in Render dashboard Environment
-      - key: AI_ENABLE_RAG
-        value: 'false' # Keep false on free tier (sentence-transformers uses too much RAM)
+        sync: false # User must enter their Anthropic API key in the Render dashboard
       - key: FIREBASE_CREDENTIALS_JSON
         sync: false # User must paste their firebase_credentials.json contents here
 

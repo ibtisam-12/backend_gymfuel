@@ -37,6 +37,3 @@ if config('DATABASE_URL', default=''):
 
 # Static Files Serving (WhiteNoise Compression & Caching)
 STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
-
-# Disable heavy local RAG on Render unless explicitly enabled after Chroma seeding.
-AI_ENABLE_RAG = config('AI_ENABLE_RAG', default=False, cast=bool)
