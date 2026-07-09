@@ -1,247 +1,264 @@
-# 🏋️‍♂️ GymFuel AI — Core Backend System
+# GymFuel AI — Backend API
 
-Welcome to the **GymFuel AI Backend**. This is a premium, robust, high-performance web API built using **Django REST Framework (DRF)**. It functions as the core engine powering the GymFuel AI ecosystem, orchestrating diet logs, hydration habits, step counters, localized grocery pricing budgets, and an advanced local RAG chat system.
+![Django](https://img.shields.io/badge/Django-4.2-092E20?style=for-the-badge&logo=django)
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=for-the-badge&logo=python)
+![LangChain](https://img.shields.io/badge/LangChain-0.2-1C3C3C?style=for-the-badge&logo=langchain)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-4169E1?style=for-the-badge&logo=postgresql)
+![Redis](https://img.shields.io/badge/Redis-7-DC382D?style=for-the-badge&logo=redis)
+![Celery](https://img.shields.io/badge/Celery-5.3-37814A?style=for-the-badge&logo=celery)
+![Firebase](https://img.shields.io/badge/Firebase_FCM-11-FFCA28?style=for-the-badge&logo=firebase)
 
-The system is fully integrated with **Celery** for asynchronous background tasks, **Redis** as a broker, **PostgreSQL** for relational persistence, and **ChromaDB** as a vector database driving Retrieval-Augmented Generation (RAG) through **LangChain** and **HuggingFace (Llama 3)**.
-
----
-
-## 🏗️ Architecture & Component Stack
-
-```mermaid
-graph TD
-    Client[React Native App] -->|HTTPS REST| DRF[Django REST Framework]
-    Client -->|WebSockets| Channels[Django Channels / Chat]
-    DRF -->|ORM| Postgres[(PostgreSQL Database)]
-    DRF -->|Queue Tasks| Redis[(Redis Broker)]
-    Redis -->|Execute| Celery[Celery Worker & Beat]
-    DRF -->|RAG / Prompt| LangChain[LangChain Pipeline]
-    LangChain -->|Embedding Query| Chroma[(ChromaDB Vector Store)]
-    LangChain -->|Inference| HF[HuggingFace API / Llama 3]
-```
-
-*   **Core API Layer:** Django REST Framework + JWT Authentication (Simple JWT).
-*   **Real-time Layer:** Django Channels + WebSockets for streaming AI chat tokens.
-*   **Asynchronous Engine:** Celery Workers & Celery Beat (scheduled push notifications & weekly aggregates).
-*   **Cache & Message Broker:** Redis.
-*   **Vector Engine:** ChromaDB + SentenceTransformers (local food pricing index).
-*   **AI Engine:** LangChain + HuggingFace Inference API (Llama 3 8B Instruct).
-*   **Push Notifications:** Firebase Cloud Messaging (FCM).
+**Django REST API powering GymFuel AI — intelligent fitness tracking with LLM-powered meal coaching, RAG-based local pricing, and scheduled push notifications.**
 
 ---
 
-## 📋 Prerequisites
+## Features
 
-Before starting, ensure you have the following installed on your machine:
-1.  **Python 3.11+** (Verify with `python --version`)
-2.  **PostgreSQL 15+** (Running locally or inside a container)
-3.  **Redis 7+** (Required for Celery task queuing)
-4.  **Docker Desktop** (Recommended for running Redis seamlessly on Windows)
-5.  **Git** (For cloning the repository)
+- **JWT Authentication with Email OTP** — register, login, email verification, and password reset via one-time passwords
+- **LLM-Powered Meal Coach** — LangChain + Anthropic Claude Haiku pipeline for personalised meal suggestions and feedback
+- **RAG with ChromaDB** — local Retrieval-Augmented Generation over PKR grocery pricing data using sentence embeddings
+- **WebSocket AI Chat** — real-time token streaming via Django Channels for chat-like AI conversations
+- **Fitness Tracking** — log meals (with macros), water intake, daily steps; get aggregated dashboard summaries
+- **User Profiles & Phases** — multi-step profile creation with CUTTING / BULKING / MAINTENANCE phase tracking
+- **Celery + Redis Task Queue** — async background processing (AI prompts, weekly aggregates)
+- **Celery Beat Scheduler** — automated daily water reminders, calorie resets, and weekly summaries
+- **Firebase Cloud Messaging** — register device tokens, schedule push notifications, FCM health checks
+- **PostgreSQL Data Models** — relational integrity with migrations for all app entities
 
 ---
 
-## 🚀 Step-by-Step Local Setup & Execution Guide
+## Tech Stack
 
-### 1️⃣ Clone the Repository & Initialize Directory
-Open your terminal (PowerShell, Command Prompt, or Git Bash) and run:
+| Layer | Technology |
+|---|---|
+| **Framework** | Django 4.2, Django REST Framework 3.15 |
+| **Language** | Python 3.11 |
+| **Database** | PostgreSQL 15 |
+| **Cache / Broker** | Redis 7 |
+| **Task Queue** | Celery 5.3 + Celery Beat |
+| **AI / LLM** | LangChain 0.2, Anthropic Claude Haiku, HuggingFace Llama 3 |
+| **Vector Store** | ChromaDB 0.5 + Sentence Transformers |
+| **Auth** | Simple JWT, Email OTP |
+| **Real-time** | Django Channels + Daphne |
+| **Push Notifications** | Firebase Cloud Messaging (Admin SDK) |
+| **ASGI Server** | Daphne 4.1 |
+
+---
+
+## API Overview
+
+All endpoints are prefixed with `/api/v1/` and require JWT Bearer auth (except register, login, and password reset).
+
+### Authentication
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/auth/register/` | Register a new account |
+| `POST` | `/auth/login/` | Obtain JWT access & refresh tokens |
+| `POST` | `/auth/refresh/` | Refresh an expired access token |
+| `POST` | `/auth/logout/` | Blacklist the refresh token |
+| `GET` | `/auth/me/` | Get the authenticated user's details |
+| `POST` | `/auth/verify-email/request/` | Request email verification OTP |
+| `POST` | `/auth/verify-email/` | Verify email with OTP |
+| `POST` | `/auth/password-reset/request/` | Request password reset OTP |
+| `POST` | `/auth/password-reset/` | Confirm password reset with OTP |
+
+### Profile
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` `/PUT` | `/profile/` | Retrieve or update user profile |
+| `POST` | `/profile/create/` | Create a multi-step fitness profile |
+| `POST` | `/profile/phase/` | Update fitness phase (cutting / bulking / maintenance) |
+| `GET` | `/profile/phase/history/` | Phase change history |
+| `GET` | `/profile/dashboard/` | Aggregated daily dashboard |
+
+### Meals
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` `POST` | `/meals/` | List or log meals |
+| `GET` `PUT` `DELETE` | `/meals/<id>/` | Meal detail, update, or delete |
+| `POST` | `/meals/save-ai/` | Save an AI-suggested meal |
+| `GET` | `/meals/summary/` | Today's nutritional totals |
+
+### Water
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` `POST` | `/water/` | List or log water intake |
+| `DELETE` | `/water/<id>/` | Delete a water log entry |
+| `GET` | `/water/summary/` | Today's water total |
+| `GET` `PUT` | `/water/reminder-settings/` | Manage hydration reminders |
+
+### Steps
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` `POST` | `/steps/` | List or log steps |
+| `GET` | `/steps/today/` | Today's step count |
+
+### AI Engine
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/ai/chat/` | Send a message to the LLM coach (REST) |
+| `GET` | `/ai/sessions/` | List chat sessions |
+| `GET` | `/ai/sessions/<id>/` | Chat session detail |
+| `POST` | `/ai/memory/clear/` | Clear conversation memory |
+| `WS` | `/ws/ai_engine/chat/` | WebSocket for real-time AI chat streaming |
+
+### Notifications
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/notifications/device/register/` | Register device FCM token |
+| `POST` | `/notifications/device/deregister/` | Deregister device FCM token |
+| `GET` | `/notifications/health/` | FCM configuration health check |
+| `POST` | `/notifications/test/` | Send a test push notification |
+| `GET` | `/notifications/tokens/` | List registered device tokens |
+
+### Utility
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/healthz` | Health check (returns `{"status": "ok"}`) |
+| `GET` | `/admin/` | Django Admin interface |
+
+---
+
+## Quick Start
+
+### Prerequisites
+
+- Python 3.11+
+- PostgreSQL 15+
+- Redis 7+
+- Git
+
+### Setup
+
 ```bash
-git clone <your-repository-url>
-cd gymfuel_backend
-```
+# Clone the repository
+git clone https://github.com/your-org/gymfuel-backend.git
+cd gymfuel-backend
 
-### 2️⃣ Create & Activate a Virtual Environment
-A virtual environment ensures that the backend libraries remain isolated.
+# Create and activate a virtual environment
+python -m venv venv
+.\venv\Scripts\activate     # Windows
+source venv/bin/activate    # macOS / Linux
 
-*   **PowerShell (Recommended):**
-    ```powershell
-    python -m venv venv
-    .\venv\Scripts\Activate.ps1
-    ```
-*   **Windows Command Prompt (CMD):**
-    ```cmd
-    python -m venv venv
-    .\venv\Scripts\activate.bat
-    ```
-*   **macOS / Linux:**
-    ```bash
-    python3 -m venv venv
-    source venv/bin/activate
-    ```
-
-### 3️⃣ Install Project Dependencies
-With your virtual environment active, run the following to install all Python packages:
-```bash
+# Install dependencies
 pip install -r requirements.txt
-```
 
-### 4️⃣ Configure Environment Variables
-Copy the template `.env.example` file to create your active configuration:
-```bash
-# Windows PowerShell
-Copy-Item .env.example .env
+# Configure environment
+cp .env.example .env        # then edit .env with your values
 
-# macOS / Linux / CMD
-cp .env.example .env
-```
-Open your newly created `.env` file and set the correct values. It should look like this:
-```ini
-SECRET_KEY=django-insecure-local-dev-key-change-in-production
-DEBUG=True
-ALLOWED_HOSTS=localhost,127.0.0.1,*
+# Create the database
+psql -U postgres -c "CREATE DATABASE gymfuel_db;"
+psql -U postgres -c "CREATE USER gymfuel_user WITH PASSWORD 'gymfuel123';"
+psql -U postgres -c "GRANT ALL PRIVILEGES ON DATABASE gymfuel_db TO gymfuel_user;"
 
-# PostgreSQL Database Configuration
-DB_NAME=gymfuel_db
-DB_USER=gymfuel_user
-DB_PASSWORD=gymfuel123
-DB_HOST=localhost
-DB_PORT=5432
-
-# Redis Broker URL (required for Celery)
-REDIS_URL=redis://localhost:6379/0
-
-# HuggingFace (for Llama 3 Chat Engine)
-HUGGINGFACE_API_TOKEN=hf_your_token_here
-
-# Firebase (for FCM push notifications)
-FIREBASE_CREDENTIALS_PATH=firebase_credentials.json
-
-# JWT Lifetime Settings
-JWT_ACCESS_TOKEN_LIFETIME_MINUTES=60
-JWT_REFRESH_TOKEN_LIFETIME_DAYS=7
-```
-
-### 5️⃣ Provision the PostgreSQL Database
-Create a database and credentials matching your `.env` configuration. Open your PostgreSQL command line tool (`psql`) or PgAdmin and run:
-```sql
-CREATE DATABASE gymfuel_db;
-CREATE USER gymfuel_user WITH PASSWORD 'gymfuel123';
-ALTER ROLE gymfuel_user SET client_encoding TO 'utf8';
-ALTER ROLE gymfuel_user SET default_transaction_isolation TO 'read committed';
-ALTER ROLE gymfuel_user SET timezone TO 'UTC';
-GRANT ALL PRIVILEGES ON DATABASE gymfuel_db TO gymfuel_user;
-```
-
-### 6️⃣ Initialize and Migrate Database Schema
-Run Django migrations to construct the database tables:
-```bash
+# Run migrations
 python manage.py migrate
-```
 
-### 7️⃣ Create an Administrative Superuser
-To access the Django Admin interface (`http://localhost:8000/admin/`), generate an admin account:
-```bash
+# Create a superuser
 python manage.py createsuperuser
-```
 
-### 8️⃣ Run a Local Redis Instance
-Redis acts as our queue broker. You can spin up a container instantly using Docker:
-```bash
+# Start Redis (Docker)
 docker run -d -p 6379:6379 redis:7
 ```
-*(If you are running Linux/WSL, you can instead run `sudo systemctl start redis`).*
 
----
+### Run Services
 
-## 🏃‍♂️ Running the Services
-
-To run the complete GymFuel AI system, you must start **three distinct processes** in separate terminal windows (with your `venv` active in each):
-
-### 📺 Process 1: Django REST API Server
-Starts the primary web service running on `http://127.0.0.1:8000/`.
 ```bash
+# Terminal 1 — Django server
 python manage.py runserver
-```
 
-### ⚙️ Process 2: Celery Worker
-Runs the worker thread that executes background tasks (e.g. processing AI prompts, syncing data).
+# Terminal 2 — Celery worker
+celery -A gymfuel worker --loglevel=info --pool=solo
 
-> ⚠️ **Windows Gotcha:** Windows does not support Unix-style process-forking. To run the Celery worker on Windows, you **MUST** specify a concurrency pool using one of the following commands:
-
-*   **Option A: Solo Pool (Built-in & Simplest)**
-    Perfect for basic development and testing:
-    ```bash
-    celery -A gymfuel worker --loglevel=info --pool=solo
-    ```
-
-*   **Option B: Eventlet Pool (Concurrent / High Performance)**
-    Recommended for production or advanced multi-tasking testing:
-    ```bash
-    pip install eventlet
-    celery -A gymfuel worker --loglevel=info -P eventlet
-    ```
-
-*   **For macOS / Linux:**
-    ```bash
-    celery -A gymfuel worker --loglevel=info
-    ```
-
-### ⏱️ Process 3: Celery Beat (Periodic Tasks Scheduler)
-Triggers daily/weekly status summaries, water reminders, and calorie resets automatically.
-```bash
+# Terminal 3 — Celery Beat scheduler
 celery -A gymfuel beat --loglevel=info --scheduler django_celery_beat.schedulers:DatabaseScheduler
 ```
 
----
+### Run Tests
 
-## 🧪 Verification and Testing
-
-You can verify the backend installation by running the automated testing suite. Ensure your `venv` is active and run:
-
-*   **Test all endpoints:**
-    ```bash
-    python test_api.py
-    ```
-*   **Test the AI engine & ChromaDB integration:**
-    ```bash
-    python test_ai_engine.py
-    ```
-*   **Test Celery background workers:**
-    ```bash
-    python test_celery.py
-    ```
-*   **Test dashboard aggregation APIs:**
-    ```bash
-    python test_dashboard.py
-    ```
+```bash
+python test_api.py           # API endpoint tests
+python test_ai_engine.py     # AI engine & ChromaDB tests
+python test_celery.py        # Celery task tests
+python test_dashboard.py     # Dashboard aggregation tests
+```
 
 ---
 
-## 🛰️ API Endpoint Reference Sheet
+## Environment Variables
 
-All requests require JWT Authentication via a Bearer Token in the `Authorization` header (`Authorization: Bearer <your_token>`), except for registration and login.
+```ini
+# Django
+SECRET_KEY=your-super-secret-key-here
+DEBUG=True
+ALLOWED_HOSTS=localhost,127.0.0.1
 
-| Category | Method | Endpoint | Description |
-| :--- | :--- | :--- | :--- |
-| **Authentication** | `POST` | `/api/v1/auth/register/` | Register a new GymFuel user account |
-| **Authentication** | `POST` | `/api/v1/auth/login/` | Log in and receive Access & Refresh tokens |
-| **Profile** | `POST` | `/api/v1/profile/create/` | Create a 7-step fitness profile (dob, height, weight) |
-| **Profile** | `POST` | `/api/v1/profile/phase/` | Update user fitness phase (`CUTTING`/`BULKING`/`MAINTENANCE`) |
-| **Dashboard** | `GET` | `/api/v1/profile/dashboard/` | Aggregated dashboard: steps, water, meals & budget |
-| **Meals** | `POST` | `/api/v1/meals/` | Manually log a meal with calories & macros |
-| **Meals** | `GET` | `/api/v1/meals/summary/` | Get current nutritional totals for today |
-| **Water** | `POST` | `/api/v1/water/` | Log water intake in milliliters (`amount_ml`) |
-| **Water** | `PUT` | `/api/v1/water/reminder-settings/` | Toggle notifications, set start/end and intervals |
-| **Steps** | `POST` | `/api/v1/steps/` | Log total steps count |
-| **Steps** | `GET` | `/api/v1/steps/today/` | Fetch step counts recorded today |
-| **AI Chat** | `POST` | `/api/v1/ai/chat/` | Send standard REST chat message to Llama 3 engine |
-| **AI Chat** | `GET` | `/api/v1/ai/sessions/` | Fetch active chat session history |
-| **Push** | `POST` | `/api/v1/notifications/device/register/` | Register device token for Firebase Cloud Messaging |
+# Database
+DB_NAME=gymfuel_db
+DB_USER=gymfuel_user
+DB_PASSWORD=yourpassword
+DB_HOST=localhost
+DB_PORT=5432
 
-> 💡 **Tip:** A comprehensive Postman guide with ready-to-use JSON bodies is available in the root folder under [postman_api_guide.md](file:///c:/Users/IBBI/Desktop/gym%20fuel/gymfuel_backend/postman_api_guide.md).
+# Redis
+REDIS_URL=redis://localhost:6379/0
+
+# Anthropic (Claude Haiku meal coach)
+ANTHROPIC_API_KEY=sk-ant-your_key_here
+
+# Firebase (for push notifications)
+FIREBASE_CREDENTIALS_PATH=firebase_credentials.json
+
+# JWT
+JWT_ACCESS_TOKEN_LIFETIME_MINUTES=60
+JWT_REFRESH_TOKEN_LIFETIME_DAYS=7
+
+# Email / OTP
+EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
+EMAIL_HOST=smtp.gmail.com
+EMAIL_PORT=587
+EMAIL_USE_TLS=True
+EMAIL_HOST_USER=your-gmail-address@gmail.com
+EMAIL_HOST_PASSWORD=your-google-app-password
+DEFAULT_FROM_EMAIL=your-gmail-address@gmail.com
+```
 
 ---
 
-## 📱 Mobile Frontend Integration Quick-Start
+## Project Structure
 
-When connecting your mobile app (React Native / Flutter) to this local backend:
+```
+gymfuel_backend/
+├── apps/
+│   ├── accounts/          # Registration, JWT auth, email OTP
+│   ├── ai_engine/         # LangChain RAG pipeline, WebSocket chat
+│   ├── meals/             # Meal logging, nutritional summaries
+│   ├── notifications/     # FCM device registration, push scheduling
+│   ├── profiles/          # User profiles, fitness phases, dashboards
+│   ├── steps/             # Step logging and daily totals
+│   └── water/             # Water intake, reminder settings
+├── gymfuel/
+│   ├── settings/          # Django settings (base, dev, prod)
+│   ├── celery.py          # Celery app configuration
+│   ├── urls.py            # Root URL configuration
+│   └── wsgi.py / asgi.py  # WSGI & ASGI entry points
+├── .env.example           # Environment variable template
+├── manage.py              # Django management script
+├── requirements.txt       # Python dependencies
+├── render.yaml            # Render deployment config
+└── build.sh               # Deployment build script
+```
 
-1.  **Configure Network Host:** Inside your emulator or physical device, `localhost` points to the mobile device itself. You must fetch your computer's local IP address (`ipconfig` in Windows or `ifconfig` in macOS/Linux) and set your API base URL to match:
-    ```javascript
-    const HOST_IP = "192.168.10.5"; // Replace with your computer's actual local IPv4
-    export const API_BASE_URL = `http://${HOST_IP}:8000/api/v1`;
-    export const WS_BASE_URL = `ws://${HOST_IP}:8000/ws`;
-    ```
-2.  **WebSockets for AI Chat:** For real-time streaming text (typing animation), connect your client directly to `${WS_BASE_URL}/ai_engine/chat/` using standard WebSocket connections.
+---
 
-> 💡 **More Info:** Consult [MOBILE_INTEGRATION_GUIDE.md](file:///c:/Users/IBBI/Desktop/gym%20fuel/gymfuel_backend/MOBILE_INTEGRATION_GUIDE.md) in the project root for advanced network debugging.
+## License
+
+MIT
